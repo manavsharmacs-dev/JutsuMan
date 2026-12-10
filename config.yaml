@@ -14,12 +14,13 @@ settings:
   hold_seconds: 0.1        # how long you must hold a gesture before it fires
   cooldown_seconds: 1    # wait time after an action before another can fire
   min_confidence: 0.6      # ignore detections less sure than this (0–1)
-  show_preview: false       # show the webcam window with tracking drawn on
+  show_preview: true       # show the webcam window with tracking drawn on
 
 gestures:
   Thumb_Up:
     action: chrome_new_tab
-    value: [1200,800]
+    value: [1470,956]
+
 
   Thumb_Down:
     action: open_app

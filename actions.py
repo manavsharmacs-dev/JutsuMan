@@ -44,24 +44,34 @@ class ActionRunner:
             if not IS_MAC:
                 return "chrome_new_tab is Mac-only"
             # Brings Chrome to the front and opens its New Tab page (with your
-            # shortcuts). If Chrome isn't running or has no windows, it opens a
-            # window the same way clicking the Dock icon does, so it keeps your
-            # normal window size instead of a small scripted one.
-            script = (
-                'tell application "Google Chrome"\n'
-                "  if it is running then\n"
-                "    if (count of windows) = 0 then\n"
-                "      reopen\n"
-                "      activate\n"
-                "    else\n"
-                "      activate\n"
-                "      tell front window to make new tab\n"
-                "    end if\n"
-                "  else\n"
-                "    activate\n"
-                "  end if\n"
-                "end tell"
-            )
+            # shortcuts). If Chrome has a window, it adds a tab to it. If not,
+            # it opens a window and resizes it to fill the screen, because
+            # Chrome gives new windows a small default size.
+            # `value` can optionally be [width, height] for a custom size.
+            if isinstance(value, (list, tuple)) and len(value) == 2:
+                width, height = int(value[0]), int(value[1])
+            else:
+                width, height = pyautogui.size()
+            script = f'''
+tell application "Google Chrome"
+  if it is running then
+    if (count of windows) > 0 then
+      activate
+      tell front window to make new tab
+      return
+    end if
+    reopen
+  end if
+  activate
+  repeat 50 times
+    if (count of windows) > 0 then exit repeat
+    delay 0.1
+  end repeat
+  if (count of windows) > 0 then
+    set bounds of front window to {{0, 0, {width}, {height}}}
+  end if
+end tell
+'''
             subprocess.Popen(["osascript", "-e", script])
             return "Opened a new Chrome tab"
 

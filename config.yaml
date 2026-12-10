@@ -1,0 +1,40 @@
+# Gesture -> action mappings.
+#
+# Built-in gestures MediaPipe recognizes:
+#   Thumb_Up, Thumb_Down, Victory, Pointing_Up, ILoveYou, Open_Palm, Closed_Fist
+#
+# Action types:
+#   open_url:  opens a link in your default browser
+#   hotkey:    presses a keyboard shortcut ("mod" = Cmd on Mac, Ctrl on Windows/Linux)
+#   open_app:  launches an app by name (Mac only, e.g. "Spotify")
+#   toggle:    pauses/resumes gesture actions (handy safety switch)
+
+settings:
+  camera_index: 0          # 0 = built-in webcam; try 1 if you use an external one
+  hold_seconds: 0.1        # how long you must hold a gesture before it fires
+  cooldown_seconds: 1    # wait time after an action before another can fire
+  min_confidence: 0.6      # ignore detections less sure than this (0–1)
+  show_preview: false       # show the webcam window with tracking drawn on
+
+gestures:
+  Thumb_Up:
+    action: open_app
+    value: Google Chrome
+
+  Thumb_Down:
+    action: open_app
+    value: Messages        # New tab
+
+  Pointing_Up:
+    action: hotkey
+    value: [mod, w]        # Close Current Tab
+
+  ILoveYou:
+    action: open_app
+    value: Claude
+
+  Open_Palm:
+    action: toggle         # hold open palm to pause/resume everything
+
+  # Closed_Fist is left unmapped on purpose. It's a natural resting hand,
+  # so mapping it causes accidental triggers.

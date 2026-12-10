@@ -18,8 +18,8 @@ settings:
 
 gestures:
   Thumb_Up:
-    action: open_app
-    value: Google Chrome
+    action: chrome_new_tab
+    value: [1200,800]
 
   Thumb_Down:
     action: open_app

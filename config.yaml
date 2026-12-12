@@ -34,3 +34,10 @@ gestures:
   Shaka:
     action: open_url
     value: youtube.com
+
+  three:
+    action: open_app
+    value: Terminal
+
+  crossed:
+    action: air_mouse

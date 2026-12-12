@@ -20,6 +20,7 @@ import yaml  # noqa: E402
 from actions import ActionRunner  # noqa: E402
 from camera import CameraStream  # noqa: E402
 from gestures import GestureDebouncer  # noqa: E402
+from motion import SwipeDetector  # noqa: E402
 from mouse import AirMouse  # noqa: E402
 from tracker import HandTracker, draw_hand  # noqa: E402
 
@@ -65,6 +66,7 @@ def main():
     runner = ActionRunner(config.get("gestures", {}))
     show_preview = settings.get("show_preview", True)
     mouse = AirMouse()
+    swipes = SwipeDetector()
 
     opener.join()
     if stream.error:
@@ -121,7 +123,14 @@ def main():
                     print(f"Running at {fps:.1f} frames/sec", flush=True)
                     fps_start = None
 
-            fired = debouncer.update(gesture)
+            swipe = None if air_mode else swipes.update(landmarks)
+            if air_mode:
+                fired = debouncer.update(gesture)
+            elif swipe:
+                debouncer.update(None)
+                fired = swipe
+            else:
+                fired = debouncer.update(gesture if swipes.is_still() else None)
             if fired:
                 entry = runner.mappings.get(fired) or {}
                 msg = ""

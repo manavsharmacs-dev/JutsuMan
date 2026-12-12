@@ -42,6 +42,7 @@ def load_custom_model():
         return None
     import joblib
     model = joblib.load(CUSTOM_MODEL_PATH)
+    model.n_jobs = 1  # one thread: avoids ~30ms of lag every frame
     custom = [c for c in model.classes_ if c != "_none"]
     print("Custom gestures loaded:", ", ".join(custom) or "(none)")
     return model

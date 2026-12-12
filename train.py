@@ -10,7 +10,7 @@ from pathlib import Path
 import joblib
 import numpy as np
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.model_selection import cross_val_score
+from sklearn.model_selection import StratifiedKFold, cross_val_predict
 
 from features import NUM_FEATURES
 
@@ -53,10 +53,18 @@ def main():
 
     if counts.min() >= 5:
         folds = min(5, counts.min())
-        scores = cross_val_score(model, X, y, cv=folds)
-        print(f"\nEstimated accuracy: {scores.mean():.0%}")
-        if scores.mean() < 0.9:
-            print("Gestures may be too similar, or need more samples. Consider re-recording.")
+        cv = StratifiedKFold(n_splits=folds, shuffle=True, random_state=0)
+        pred = cross_val_predict(model, X, y, cv=cv)
+        print(f"\nOverall accuracy: {(pred == y).mean():.0%}")
+        print("\nHow often each gesture was recognized correctly:")
+        for n in names:
+            mask = y == n
+            right = (pred[mask] == n).mean()
+            wrong = {m: int((pred[mask] == m).sum()) for m in names if m != n and (pred[mask] == m).any()}
+            mistakes = ", ".join(f"{c} as {m}" for m, c in wrong.items())
+            print(f"  {n:20s} {right:5.0%}" + (f"   (mistaken: {mistakes})" if mistakes else ""))
+        print("\nLow % on a gesture  -> it gets MISSED: record more of it, from more angles.")
+        print("Low % on _none      -> random hands FIRE it: record more _none near-misses.")
 
     model.fit(X, y)
     MODEL_PATH.parent.mkdir(exist_ok=True)

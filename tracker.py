@@ -15,30 +15,58 @@ MODEL_URL = (
 )
 MODEL_PATH = Path(__file__).parent / "models" / "gesture_recognizer.task"
 
-# Pairs of landmark indices that form the hand skeleton (for drawing).
 HAND_CONNECTIONS = [
-    (0, 1), (1, 2), (2, 3), (3, 4),          # thumb
-    (0, 5), (5, 6), (6, 7), (7, 8),          # index
-    (5, 9), (9, 10), (10, 11), (11, 12),     # middle
-    (9, 13), (13, 14), (14, 15), (15, 16),   # ring
-    (13, 17), (17, 18), (18, 19), (19, 20),  # pinky
-    (0, 17),                                  # palm base
+    (0, 1), (1, 2), (2, 3), (3, 4),
+    (0, 5), (5, 6), (6, 7), (7, 8),
+    (5, 9), (9, 10), (10, 11), (11, 12),
+    (9, 13), (13, 14), (14, 15), (15, 16),
+    (13, 17), (17, 18), (18, 19), (19, 20),
+    (0, 17),
 ]
 
 
 def ensure_model() -> Path:
-    """Download the gesture model the first time the program runs (~8 MB)."""
     if MODEL_PATH.exists() and MODEL_PATH.stat().st_size > 1_000_000:
         return MODEL_PATH
     MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
     print("Downloading gesture model (first run only)...")
     urllib.request.urlretrieve(MODEL_URL, MODEL_PATH)
-    print("Model saved to", MODEL_PATH)
     return MODEL_PATH
 
 
+CUSTOM_MODEL_PATH = Path(__file__).parent / "models" / "custom_gestures.joblib"
+
+
+def load_custom_model():
+    if not CUSTOM_MODEL_PATH.exists():
+        return None
+    import joblib
+    model = joblib.load(CUSTOM_MODEL_PATH)
+    custom = [c for c in model.classes_ if c != "_none"]
+    print("Custom gestures loaded:", ", ".join(custom) or "(none)")
+    return model
+
+
+# Pinch: thumb tip (4) and index tip (8) closer than this fraction of the
+# palm length (wrist 0 -> middle knuckle 9). Lower = fingers must be closer.
+PINCH_THRESHOLD = 0.25
+
+
+def _dist(a, b):
+    return ((a.x - b.x) ** 2 + (a.y - b.y) ** 2) ** 0.5
+
+
+def is_pinch(landmarks, threshold: float = PINCH_THRESHOLD) -> bool:
+    palm = _dist(landmarks[0], landmarks[9])
+    if palm == 0:
+        return False
+    return _dist(landmarks[4], landmarks[8]) / palm < threshold
+
+
 class HandTracker:
-    def __init__(self, min_confidence: float = 0.6):
+    def __init__(self, min_confidence: float = 0.6, custom_confidence: float = 0.8, use_custom: bool = True):
+        self.custom_model = load_custom_model() if use_custom else None
+        self.custom_confidence = custom_confidence
         options = vision.GestureRecognizerOptions(
             base_options=mp_python.BaseOptions(model_asset_path=str(ensure_model())),
             running_mode=vision.RunningMode.VIDEO,
@@ -53,11 +81,9 @@ class HandTracker:
         self._last_ts = -1
 
     def process(self, frame_bgr):
-        """Returns (gesture_name or None, confidence, landmarks or None)."""
         rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
         mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
 
-        # VIDEO mode needs strictly increasing timestamps.
         ts = int((time.monotonic() - self._start) * 1000)
         if ts <= self._last_ts:
             ts = self._last_ts + 1
@@ -68,6 +94,13 @@ class HandTracker:
             return None, 0.0, None
 
         landmarks = result.hand_landmarks[0]
+
+        if self.custom_model is not None:
+            custom_name, custom_score = self._classify_custom(landmarks)
+            if custom_name:
+                return custom_name, custom_score, landmarks
+
+
         if not result.gestures or not result.gestures[0]:
             return None, 0.0, landmarks
 
@@ -76,6 +109,15 @@ class HandTracker:
         if name in ("None", "") or top.score < self.min_confidence:
             return None, top.score, landmarks
         return name, top.score, landmarks
+
+    def _classify_custom(self, landmarks):
+        from features import landmarks_to_features
+        probs = self.custom_model.predict_proba([landmarks_to_features(landmarks)])[0]
+        best = int(probs.argmax())
+        name = str(self.custom_model.classes_[best])
+        if name == "_none" or probs[best] < self.custom_confidence:
+            return None, 0.0
+        return name, float(probs[best])
 
     def close(self):
         self.recognizer.close()

@@ -1,16 +1,39 @@
-"""Gesture control: watch the webcam, recognize hand gestures, run mapped actions."""
+"""Gesture control: watch the webcam, recognize hand gestures, run mapped actions.
 
-from pathlib import Path
+Signals (sent by menubar.py):
+  SIGUSR1 = pause  (camera off, models stay loaded so resuming is instant)
+  SIGUSR2 = resume (camera back on)
+  SIGINT  = quit
+"""
 
-import cv2
-import yaml
+import time
 
-from actions import ActionRunner
-from gestures import GestureDebouncer
-from mouse import AirMouse
-from tracker import HandTracker, draw_hand
+START = time.perf_counter()
+
+import signal  # noqa: E402
+import threading  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+import cv2  # noqa: E402
+import yaml  # noqa: E402
+
+from actions import ActionRunner  # noqa: E402
+from camera import CameraStream  # noqa: E402
+from gestures import GestureDebouncer  # noqa: E402
+from mouse import AirMouse  # noqa: E402
+from tracker import HandTracker, draw_hand  # noqa: E402
 
 CONFIG_PATH = Path(__file__).parent / "config.yaml"
+
+state = {"sleeping": False}
+
+
+def _on_pause(*_):
+    state["sleeping"] = True
+
+
+def _on_resume(*_):
+    state["sleeping"] = False
 
 
 def load_config():
@@ -19,8 +42,17 @@ def load_config():
 
 
 def main():
+    signal.signal(signal.SIGUSR1, _on_pause)
+    signal.signal(signal.SIGUSR2, _on_resume)
+
     config = load_config()
     settings = config.get("settings", {})
+    camera_index = settings.get("camera_index", 0)
+
+    # Fix 1: open the camera WHILE the models load.
+    stream = CameraStream(camera_index)
+    opener = threading.Thread(target=stream.open, daemon=True)
+    opener.start()
 
     tracker = HandTracker(
         min_confidence=settings.get("min_confidence", 0.6),
@@ -32,26 +64,63 @@ def main():
     )
     runner = ActionRunner(config.get("gestures", {}))
     show_preview = settings.get("show_preview", True)
-
-    cap = cv2.VideoCapture(settings.get("camera_index", 0))
-    if not cap.isOpened():
-        raise SystemExit(
-            "Couldn't open the camera. On a Mac, allow camera access for your terminal "
-            "in System Settings > Privacy & Security > Camera, then restart the terminal."
-        )
-
     mouse = AirMouse()
+
+    opener.join()
+    if stream.error:
+        raise SystemExit(str(stream.error))
+
     air_mode = False
     last_message = ""
-    print("Running. Press q in the preview window to quit.")
+    last_seq = 0
+    camera_on = True
+    ready_logged = False
+    fps_frames, fps_start = 0, None
+    print("Running.", flush=True)
+
     try:
         while True:
-            ok, frame = cap.read()
-            if not ok:
+            # Fix 3: sleep/wake without reloading anything.
+            if state["sleeping"]:
+                if camera_on:
+                    mouse.reset()
+                    air_mode = False
+                    stream.close()
+                    camera_on = False
+                    if show_preview:
+                        cv2.destroyAllWindows()
+                    print("Paused (camera off).", flush=True)
+                time.sleep(0.1)
                 continue
+            if not camera_on:
+                t = time.perf_counter()
+                stream.open()
+                if stream.error:
+                    raise SystemExit(str(stream.error))
+                camera_on = True
+                last_seq = 0
+                print(f"Resumed in {time.perf_counter() - t:.2f}s", flush=True)
+
+            # Fix 2: the background thread already has the next frame waiting.
+            seq, frame = stream.read(last_seq)
+            if frame is None or seq == last_seq:
+                continue
+            last_seq = seq
             frame = cv2.flip(frame, 1)
 
             gesture, score, landmarks = tracker.process(frame)
+
+            if not ready_logged:
+                print(f"Ready in {time.perf_counter() - START:.2f}s", flush=True)
+                ready_logged = True
+                fps_start = time.perf_counter()
+            elif fps_start is not None:
+                fps_frames += 1
+                if fps_frames == 90:
+                    fps = fps_frames / (time.perf_counter() - fps_start)
+                    print(f"Running at {fps:.1f} frames/sec", flush=True)
+                    fps_start = None
+
             fired = debouncer.update(gesture)
             if fired:
                 entry = runner.mappings.get(fired) or {}
@@ -65,7 +134,7 @@ def main():
                     msg = runner.run(fired)
                 if msg:
                     last_message = msg
-                    print(f"[{fired}] {msg}")
+                    print(f"[{fired}] {msg}", flush=True)
 
             if air_mode:
                 mouse.update(landmarks)
@@ -91,7 +160,7 @@ def main():
         pass
     finally:
         mouse.release()
-        cap.release()
+        stream.close()
         tracker.close()
         cv2.destroyAllWindows()
 

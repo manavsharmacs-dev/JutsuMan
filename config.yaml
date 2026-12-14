@@ -3,7 +3,7 @@ settings:
   hold_seconds: 0.1
   cooldown_seconds: 1
   min_confidence: 0.6
-  show_preview: none
+  show_preview: true
 
 gestures:
   Thumb_Up:
@@ -31,9 +31,9 @@ gestures:
     action: open_app
     value: ChatGPT
 
-  Shaka:
+  shaka:
     action: open_url
-    value: youtube.com
+    value: https://www.youtube.com
 
   three:
     action: open_app
@@ -41,3 +41,7 @@ gestures:
 
   crossed:
     action: air_mouse
+
+  Swipe_Left:
+    action: hotkey
+    value: [f11]

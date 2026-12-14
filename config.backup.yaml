@@ -1,0 +1,47 @@
+settings:
+  camera_index: 0
+  hold_seconds: 0.1
+  cooldown_seconds: 1
+  min_confidence: 0.6
+  show_preview: none
+
+gestures:
+  Thumb_Up:
+    action: open_app
+    value: Google Chrome
+
+  Thumb_Down:
+    action: open_app
+    value: Messages
+
+  Pointing_Up:
+    action: hotkey
+    value: [mod, w]
+
+  ILoveYou:
+    action: open_app
+    value: Claude
+
+  Open_Palm:
+    action: hotkey
+    value: [ctrl, mod, q]
+
+
+  Victory:
+    action: open_app
+    value: ChatGPT
+
+  Shaka:
+    action: open_url
+    value: youtube.com
+
+  three:
+    action: open_app
+    value: Terminal
+
+  crossed:
+    action: air_mouse
+
+ Swipe_Left:
+   action: hotkey
+   value: [f11]
